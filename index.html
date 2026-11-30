@@ -1,0 +1,1092 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="A playable Core War simulator with a Redcode tutorial. Write warriors and watch them fight over an 8,000-cell memory core.">
+<title>Core War</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: the core grid is the hero on the left; status, controls and score sit in a side column; two fanfold-style listing sheets for the warriors below. */
+:root {
+  --bg: #EFF1F4;
+  --panel: #FFFFFF;
+  --ink: #151A21;
+  --muted: #566170;
+  --line: #D0D7DF;
+  --core: #E1E6EB;
+  --red: #D43D2A;
+  --blue: #2A63D4;
+  --err: #B3261E;
+  --ok: #1E7A4A;
+  --stripe: rgba(42, 99, 212, 0.07);
+  --btn-bg: #151A21;
+  --btn-fg: #F4F6F8;
+  --focus: #2A63D4;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0F1318;
+    --panel: #171C23;
+    --ink: #E8EDF3;
+    --muted: #94A1AF;
+    --line: #2A323C;
+    --core: #212831;
+    --red: #FF6B55;
+    --blue: #5E9EFF;
+    --err: #FF8A80;
+    --ok: #6FD39A;
+    --stripe: rgba(94, 158, 255, 0.07);
+    --btn-bg: #E8EDF3;
+    --btn-fg: #0F1318;
+    --focus: #8DB9FF;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0F1318;
+  --panel: #171C23;
+  --ink: #E8EDF3;
+  --muted: #94A1AF;
+  --line: #2A323C;
+  --core: #212831;
+  --red: #FF6B55;
+  --blue: #5E9EFF;
+  --err: #FF8A80;
+  --ok: #6FD39A;
+  --stripe: rgba(94, 158, 255, 0.07);
+  --btn-bg: #E8EDF3;
+  --btn-fg: #0F1318;
+  --focus: #8DB9FF;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.5 var(--font-body);
+  padding-block: 24px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+
+header.top { display: flex; flex-direction: column; gap: 8px; }
+h1 { font: 600 36px/1.05 var(--font-display); letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+.lede { margin: 0; max-width: 68ch; color: var(--muted); }
+.consts { margin: 0; font: 400 12px/1.6 var(--font-mono); color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.consts b { font-weight: 500; color: var(--ink); }
+
+.arena { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 960px) { .arena { grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr); align-items: start; } }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.core-panel { padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+canvas#core { display: block; width: 100%; height: auto; aspect-ratio: 100 / 80; max-width: 100%; background: var(--panel); cursor: crosshair; }
+.readout { font: 400 12.5px/1.5 var(--font-mono); color: var(--muted); min-height: 1.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.card h2 { font: 600 13px/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+
+.cyc { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cyc .big { font: 500 30px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.cyc .of { font: 400 13px/1 var(--font-mono); color: var(--muted); }
+.bar { height: 4px; background: var(--core); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--ink); }
+
+.fighters { display: flex; flex-direction: column; gap: 10px; }
+.fighter { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 4px 10px; align-items: center; }
+.sw { width: 14px; height: 14px; border-radius: 2px; }
+.sw.red { background: var(--red); }
+.sw.blue { background: var(--blue); }
+.fighter .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fighter .nm span { font-weight: 400; color: var(--muted); }
+.fighter .meta { grid-column: 2; font: 400 12.5px/1.4 var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.result { margin: 0; min-height: 3em; font-weight: 500; }
+
+.btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.btn { font: 500 14px/1 var(--font-body); padding: 12px 14px; border-radius: 5px; border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; min-height: 42px; }
+.btn.primary { background: var(--btn-bg); color: var(--btn-fg); border-color: var(--btn-bg); }
+.btn:hover { filter: brightness(1.12); }
+.btn:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.speed { display: grid; gap: 6px; }
+.speed label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.speed output { font-family: var(--font-mono); color: var(--ink); }
+input[type=range] { width: 100%; accent-color: var(--ink); }
+
+table.score { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+table.score th { font: 500 12px/1.2 var(--font-body); color: var(--muted); text-align: left; padding: 0 0 6px; }
+table.score td { font: 500 22px/1.1 var(--font-mono); padding: 0; }
+.hint { margin: 0; font-size: 12.5px; color: var(--muted); }
+
+h2.section { font: 600 22px/1.2 var(--font-display); margin: 0; }
+.sheets { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { .sheets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sheet { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.sheet-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.sheet-head h3 { font: 600 16px/1.2 var(--font-display); margin: 0; flex: 1 1 auto; }
+select { font: 400 13px/1.2 var(--font-body); padding: 7px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink); max-width: 100%; }
+textarea {
+  display: block; width: 100%; min-width: 0; height: 330px; resize: vertical; border: 0; margin: 0;
+  padding: 10px 14px; font: 400 13px/21px var(--font-mono); color: var(--ink); background-color: var(--panel);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 21px, var(--stripe) 21px, var(--stripe) 42px);
+  background-attachment: local; background-origin: content-box; white-space: pre; overflow: auto; tab-size: 8;
+}
+.msg { margin: 0; padding: 10px 14px; border-top: 1px solid var(--line); font: 400 12.5px/1.45 var(--font-mono); min-height: 3.2em; color: var(--muted); }
+.msg.ok { color: var(--ok); }
+.msg.err { color: var(--err); }
+
+details.ref { padding: 0; }
+details.ref summary { cursor: pointer; padding: 14px 16px; font: 600 16px/1.2 var(--font-display); }
+.ref-body { padding: 0 16px 16px; display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { .ref-body { grid-template-columns: 1.4fr 1fr; } }
+.scroll { overflow-x: auto; }
+.ref table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.ref th, .ref td { text-align: left; padding: 5px 10px 5px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+.ref th { font-weight: 500; color: var(--muted); }
+.ref td:first-child { font-family: var(--font-mono); white-space: nowrap; }
+.ref h4 { margin: 0 0 6px; font: 600 12px/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.ref p { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
+.legend i.r { background: var(--red); } .legend i.b { background: var(--blue); }
+.legend i.dot { width: 11px; height: 11px; background: var(--core); position: relative; }
+.legend i.dot::after { content: ""; position: absolute; left: 3px; top: 3px; width: 5px; height: 5px; background: var(--ink); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); align-items: center; }
+.chips .lb { font-size: 12px; color: var(--muted); margin-right: 2px; }
+.chip { font: 500 12px/1 var(--font-mono); padding: 7px 9px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 4px; cursor: pointer; }
+.chip:hover { border-color: var(--ink); }
+.chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.guide { padding: 18px 16px 20px; display: flex; flex-direction: column; gap: 16px; }
+.guide h2.section { margin: 0; }
+.guide h3 { font: 600 16px/1.25 var(--font-display); margin: 0; }
+.guide p { margin: 0; max-width: 72ch; }
+.guide .sub { color: var(--muted); }
+.steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); counter-reset: st; }
+@media (min-width: 760px) { .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.steps li { counter-increment: st; border-top: 2px solid var(--ink); padding-top: 8px; }
+.steps li::before { content: "Step " counter(st); display: block; font: 500 12px/1.2 var(--font-mono); color: var(--muted); margin-bottom: 4px; }
+.steps b { display: block; font: 600 16px/1.25 var(--font-display); margin-bottom: 4px; }
+.steps span { color: var(--muted); }
+
+.anat { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
+.anat > div { border: 1px solid var(--line); border-radius: 5px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.anat code { font: 500 14px/1.3 var(--font-mono); overflow-wrap: anywhere; }
+.anat small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.anat b { font: 600 11px/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.fullline { font: 500 15px/1.5 var(--font-mono); background: var(--core); border-radius: 5px; padding: 10px 12px; overflow-x: auto; white-space: pre; }
+.c { color: var(--muted); }
+
+.lessons { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.lesson { border: 1px solid var(--line); border-radius: 6px; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.lesson .lh { padding: 12px 14px 4px; display: flex; flex-direction: column; gap: 4px; }
+.lesson .lh .tag { font: 500 12px/1.2 var(--font-mono); color: var(--muted); }
+.lesson .lh p { color: var(--muted); font-size: 13.5px; }
+.lesson pre { margin: 8px 0 0; padding: 10px 14px; font: 400 12.5px/20px var(--font-mono); background: var(--core); overflow-x: auto; white-space: pre; flex: 1 1 auto; }
+.lesson .try { padding: 10px 14px 0; font-size: 13px; }
+.lesson .try b { font-weight: 600; }
+.lesson .lb { padding: 12px 14px 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+.lesson .btn { min-height: 38px; padding: 9px 12px; font-size: 13px; }
+
+.cmds { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+.cmd { border: 1px solid var(--line); border-radius: 5px; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cmd .cat { font: 600 11px/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.cmd .nm { font: 500 16px/1.2 var(--font-mono); }
+.cmd .nm span { color: var(--muted); font-weight: 400; font-size: 13px; }
+.cmd p { font-size: 13.5px; }
+.cmd code { font: 500 12.5px/1.4 var(--font-mono); background: var(--core); border-radius: 3px; padding: 5px 8px; align-self: flex-start; max-width: 100%; overflow-wrap: anywhere; }
+.cmd small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+
+.guide table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+.guide th, .guide td { text-align: left; padding: 7px 14px 7px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+.guide th { font-weight: 500; color: var(--muted); font-size: 12.5px; }
+.guide td:first-child { font-family: var(--font-mono); font-weight: 500; white-space: nowrap; }
+.guide td code, .guide li code, .guide p code { font: 500 12.5px/1.4 var(--font-mono); background: var(--core); padding: 1px 5px; border-radius: 3px; }
+.tips { margin: 0; padding-left: 18px; display: grid; gap: 6px; max-width: 76ch; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <h1>Core War</h1>
+    <p class="lede">Two programs share one ring of memory and try to be the last with a running process. Each is written in Redcode and runs on a MARS, a Memory Array Redcode Simulator, using the ICWS ’94 instruction set.</p>
+    <p class="consts" id="consts"></p>
+  </header>
+
+  <section class="arena" aria-label="Battle">
+    <div class="panel core-panel">
+      <canvas id="core" width="800" height="640" role="img" aria-label="The memory core, 8000 cells, colored by the warrior that last wrote each cell"></canvas>
+      <div class="legend" aria-hidden="true">
+        <span><i class="r"></i>Red wrote here</span>
+        <span><i class="b"></i>Blue wrote here</span>
+        <span>Brighter means written recently</span>
+        <span><i class="dot"></i>A process runs next here</span>
+      </div>
+      <div class="readout" id="readout">Point at a cell to read its instruction.</div>
+    </div>
+
+    <aside class="side">
+      <div class="panel card">
+        <h2>Battle</h2>
+        <div class="cyc"><span class="big" id="cycle">0</span><span class="of">/ <span id="maxc">80,000</span> cycles</span></div>
+        <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+        <div class="fighters">
+          <div class="fighter"><span class="sw red"></span><div class="nm" id="n0">Red</div><div class="meta" id="m0"></div></div>
+          <div class="fighter"><span class="sw blue"></span><div class="nm" id="n1">Blue</div><div class="meta" id="m1"></div></div>
+        </div>
+        <p class="result" id="result" aria-live="polite"></p>
+      </div>
+
+      <div class="panel card">
+        <h2>Controls</h2>
+        <div class="btns">
+          <button class="btn primary" id="btnRun" type="button">Pause</button>
+          <button class="btn" id="btnStep" type="button">Step</button>
+          <button class="btn" id="btnNew" type="button">New round</button>
+          <button class="btn" id="btnBatch" type="button">Play 20 rounds</button>
+        </div>
+        <div class="speed">
+          <label for="speed">Speed <output id="speedOut"></output></label>
+          <input id="speed" type="range" min="0" max="8" step="1" value="2">
+        </div>
+        <p class="hint">New round applies any edits and places the warriors at fresh positions, at least 100 cells apart.</p>
+      </div>
+
+      <div class="panel card">
+        <h2>Score</h2>
+        <table class="score">
+          <thead><tr><th id="sh0">Red</th><th id="sh1">Blue</th><th>Draws</th></tr></thead>
+          <tbody><tr><td id="s0">0</td><td id="s1">0</td><td id="s2">0</td></tr></tbody>
+        </table>
+      </div>
+    </aside>
+  </section>
+
+  <section class="panel guide" aria-labelledby="howH">
+    <h2 class="section" id="howH">How to play</h2>
+    <ol class="steps">
+      <li><b>Pick a warrior</b><span>Red and Blue each run one program. Choose a ready-made one from the menus below, or write your own.</span></li>
+      <li><b>Press New round</b><span>Both programs are dropped into the core at random places. Every cycle, each warrior runs one line of its code.</span></li>
+      <li><b>Outlast the other side</b><span>A process dies when it runs a DAT line. A warrior loses when it has no processes left. If both survive 80,000 cycles, it is a draw.</span></li>
+    </ol>
+    <p class="sub">Never written one? Scroll to <b>Learn Redcode</b> and load Lesson 1 into either side. It is a single line.</p>
+  </section>
+
+  <section aria-labelledby="warriorsH" style="display:flex;flex-direction:column;gap:14px">
+    <h2 class="section" id="warriorsH">Warriors</h2>
+    <div class="sheets">
+      <div class="panel sheet">
+        <div class="sheet-head"><span class="sw red"></span><h3>Red</h3><label class="visually" for="sel0" style="position:absolute;left:-9999px">Red program</label><select id="sel0"></select></div>
+        <div class="chips" id="chips0" role="group" aria-label="Add a command to the Red program"></div>
+        <textarea id="ta0" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Red warrior source"></textarea>
+        <p class="msg" id="msg0"></p>
+      </div>
+      <div class="panel sheet">
+        <div class="sheet-head"><span class="sw blue"></span><h3>Blue</h3><label for="sel1" style="position:absolute;left:-9999px">Blue program</label><select id="sel1"></select></div>
+        <div class="chips" id="chips1" role="group" aria-label="Add a command to the Blue program"></div>
+        <textarea id="ta1" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Blue warrior source"></textarea>
+        <p class="msg" id="msg1"></p>
+      </div>
+    </div>
+  </section>
+
+    <section class="panel guide" aria-labelledby="learnH">
+    <h2 class="section" id="learnH">Learn Redcode</h2>
+    <p>Redcode is a tiny language. Every line is one instruction, and every instruction sits in one cell of the core. Each instruction has two numbers, called A and B, and what they mean depends on the command.</p>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <h3>Anatomy of a line</h3>
+      <div class="fullline" id="fullline"></div>
+      <div class="anat">
+        <div><b>Label</b><code>start</code><small>A name for this line, so you never have to count cells. Optional.</small></div>
+        <div><b>Command</b><code>ADD</code><small>What to do. Every line needs one. See the command list below.</small></div>
+        <div><b>A number</b><code>#5</code><small>The first number. A symbol in front says how to read it.</small></div>
+        <div><b>B number</b><code>bomb</code><small>The second number. Many commands put their answer here.</small></div>
+        <div><b>Comment</b><code>; move the aim</code><small>Anything after a semicolon is ignored. Use it to leave notes.</small></div>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <h3>Lessons</h3>
+      <p class="sub">Each lesson loads into the side you choose and starts a new round, so you can watch it work. Edit it and press New round to try your own version.</p>
+      <div class="lessons" id="lessons"></div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <h3>Reading the numbers</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Write</th><th>It means</th><th>Example</th></tr></thead>
+        <tbody>
+          <tr><td>#5</td><td>The plain number 5.</td><td><code>ADD #5, bomb</code> adds 5 to bomb.</td></tr>
+          <tr><td>5 or $5</td><td>The line 5 cells ahead of this one. Negative numbers count backward, so <code>-3</code> is 3 cells back.</td><td><code>JMP -3</code> jumps back three lines.</td></tr>
+          <tr><td>bomb</td><td>The line you labeled bomb. The assembler counts the distance for you.</td><td><code>MOV bomb, 1</code></td></tr>
+          <tr><td>@bomb</td><td>A pointer. Go to bomb, read its B number, then use the cell that many steps beyond it.</td><td><code>MOV bomb, @bomb</code> copies bomb to wherever it points.</td></tr>
+          <tr><td>&lt; &gt; { } *</td><td>Pointer variants that also count down or up as they go. Skip these until the basics feel easy.</td><td><code>MOV 0, &gt;5</code></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <h3>Every command</h3>
+      <div class="cmds" id="cmds"></div>
+      <p class="sub">You can add a modifier after a command, as in <code>MOV.I</code> or <code>ADD.AB</code>. It picks which numbers the command uses. Beginners can leave it off, because the game chooses a sensible one.</p>
+      <p class="sub">Three extra words are not commands. <code>ORG label</code> says which line runs first when that is not the top line. <code>name EQU 5</code> gives a number a name. A line starting <code>;name</code> or <code>;author</code> sets the label shown in the battle panel.</p>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <h3>Rules of thumb</h3>
+      <ul class="tips">
+        <li>A process runs one line, then moves to the next line, unless the line jumps somewhere else.</li>
+        <li>The core wraps around at 8,000 cells, so <code>-1</code> and <code>7999</code> point at the same place.</li>
+        <li>Put your own DAT lines at the end of the program and jump over them. If your process runs one, it dies.</li>
+        <li>Write <code>#</code> in front of any number you mean as a plain number. Without it, the number is a distance to another cell.</li>
+        <li>Use Step to run one cycle at a time. Point at cells in the core to see what is written in them.</li>
+        <li>Mistakes show under the editor with a line number. Fix the line and press New round again.</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<script>
+// ==ENGINE-START
+const OPN = ['DAT','MOV','ADD','SUB','MUL','DIV','MOD','JMP','JMZ','JMN','DJN','SPL','SLT','CMP','SNE','NOP'];
+const OPID = {}; OPN.forEach((n, i) => { OPID[n] = i; }); OPID.SEQ = OPID.CMP;
+const MODN = ['A','B','AB','BA','F','X','I'];
+const MODID = {}; MODN.forEach((n, i) => { MODID[n] = i; });
+const MODES = '#$*@{<}>';
+const LIMITS = { coreSize: 8000, maxCycles: 80000, maxProcesses: 8000, maxLength: 100, minDistance: 100 };
+const CONSTS = { coresize: LIMITS.coreSize, maxcycles: LIMITS.maxCycles, maxprocesses: LIMITS.maxProcesses, maxlength: LIMITS.maxLength, mindistance: LIMITS.minDistance, warriors: 2 };
+const mA = 0, mB = 1, mAB = 2, mBA = 3, mF = 4, mX = 5, mI = 6;
+
+function defaultMod(op, am, bm) {
+  switch (op) {
+    case 0: case 15: return mF;
+    case 1: case 13: case 14: if (am === 0) return mAB; if (bm === 0) return mB; return mI;
+    case 2: case 3: case 4: case 5: case 6: if (am === 0) return mAB; if (bm === 0) return mB; return mF;
+    case 12: return am === 0 ? mAB : mB;
+    default: return mB;
+  }
+}
+
+function evalExpr(str, ctx) {
+  const s = str.trim();
+  const toks = [];
+  const re = /\s*(\d+|[A-Za-z_]\w*|[-+*\/%()])/y;
+  let pos = 0;
+  while (pos < s.length) {
+    re.lastIndex = pos;
+    const m = re.exec(s);
+    if (!m) throw new Error('Cannot read "' + s.slice(pos).trim() + '"');
+    toks.push(m[1]); pos = re.lastIndex;
+  }
+  let i = 0;
+  function prim() {
+    const t = toks[i++];
+    if (t === undefined) throw new Error('The expression ends too early');
+    if (t === '(') { const v = add(); if (toks[i++] !== ')') throw new Error('Missing )'); return v; }
+    if (t === '-') return -prim();
+    if (t === '+') return prim();
+    if (/^\d/.test(t)) return parseInt(t, 10);
+    const k = t.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(ctx.equs, k)) {
+      if (ctx.depth > 20) throw new Error('EQU "' + t + '" refers to itself');
+      return evalExpr(ctx.equs[k], { labels: ctx.labels, equs: ctx.equs, cur: ctx.cur, depth: ctx.depth + 1 });
+    }
+    if (Object.prototype.hasOwnProperty.call(ctx.labels, k)) return ctx.labels[k] - ctx.cur;
+    if (Object.prototype.hasOwnProperty.call(CONSTS, k)) return CONSTS[k];
+    throw new Error('Unknown name "' + t + '"');
+  }
+  function mul() {
+    let v = prim();
+    while (toks[i] === '*' || toks[i] === '/' || toks[i] === '%') {
+      const o = toks[i++]; const r = prim();
+      if (o === '*') v *= r;
+      else if (r === 0) throw new Error('Division by zero in an expression');
+      else v = o === '/' ? Math.trunc(v / r) : v % r;
+    }
+    return v;
+  }
+  function add() {
+    let v = mul();
+    while (toks[i] === '+' || toks[i] === '-') { const o = toks[i++]; const r = mul(); v = o === '+' ? v + r : v - r; }
+    return v;
+  }
+  const v = add();
+  if (i < toks.length) throw new Error('Unexpected "' + toks[i] + '"');
+  return v;
+}
+
+function splitOperands(s) {
+  s = s.trim();
+  if (!s) return [];
+  const parts = []; let depth = 0, cur = '';
+  for (const ch of s) {
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; } else cur += ch;
+  }
+  parts.push(cur);
+  return parts;
+}
+
+function compile(src, size) {
+  size = size || LIMITS.coreSize;
+  const lines = src.split(/\r?\n/);
+  let name = '', author = '', org = null, ended = false;
+  const labels = {}, equs = {}, ins = [];
+  const fail = (n, msg) => { throw new Error('Line ' + n + ': ' + msg); };
+  for (let n = 1; n <= lines.length && !ended; n++) {
+    let text = lines[n - 1];
+    const sc = text.indexOf(';');
+    if (sc >= 0) {
+      const m = /^\s*(name|author)\s+(.+?)\s*$/i.exec(text.slice(sc + 1));
+      if (m) { if (m[1].toLowerCase() === 'name') name = m[2]; else author = m[2]; }
+      text = text.slice(0, sc);
+    }
+    let rest = text.trim();
+    const here = [];
+    while (rest) {
+      const m = /^(\S+)\s*(.*)$/.exec(rest);
+      const word = m[1].replace(/:$/, ''), after = m[2];
+      const base = word.split('.')[0].toUpperCase();
+      if (base === 'EQU') {
+        if (!here.length) fail(n, 'EQU needs a name before it');
+        here.forEach(l => { delete labels[l]; equs[l] = after; });
+        break;
+      }
+      if (base === 'ORG') { org = after; break; }
+      if (base === 'END') { if (after.trim()) org = after; ended = true; break; }
+      if (Object.prototype.hasOwnProperty.call(OPID, base)) {
+        const parts = word.split('.');
+        let mod = -1;
+        if (parts.length > 1) {
+          mod = MODID[parts[1].toUpperCase()];
+          if (mod === undefined) fail(n, 'Unknown modifier ".' + parts[1] + '"');
+        }
+        const ops = splitOperands(after);
+        if (ops.length > 2) fail(n, 'Too many operands');
+        ins.push({ op: OPID[base], mod, ops, n });
+        break;
+      }
+      if (!/^[A-Za-z_]\w*$/.test(word)) fail(n, 'Unexpected "' + m[1] + '"');
+      const key = word.toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(labels, key) || Object.prototype.hasOwnProperty.call(equs, key)) fail(n, 'The name "' + word + '" is already used');
+      labels[key] = ins.length; here.push(key);
+      rest = after;
+    }
+  }
+  if (!ins.length) throw new Error('The program has no instructions');
+  if (ins.length > LIMITS.maxLength) throw new Error('The program has ' + ins.length + ' instructions. The limit is ' + LIMITS.maxLength + '.');
+  const norm = v => ((v % size) + size) % size;
+  const code = ins.map((x, i) => {
+    try {
+      const operand = (str) => {
+        let s = str.trim(), mode = 1;
+        if (s && MODES.indexOf(s[0]) >= 0) { mode = MODES.indexOf(s[0]); s = s.slice(1); }
+        if (!s.trim()) throw new Error('An operand is missing its value');
+        return { mode, v: norm(evalExpr(s, { labels, equs, cur: i, depth: 0 })) };
+      };
+      let A, B;
+      if (x.ops.length === 0) { A = { mode: 1, v: 0 }; B = { mode: 1, v: 0 }; }
+      else if (x.ops.length === 1) {
+        const o = operand(x.ops[0]);
+        if (x.op === 0) { A = { mode: 1, v: 0 }; B = o; } else { A = o; B = { mode: 1, v: 0 }; }
+      } else { A = operand(x.ops[0]); B = operand(x.ops[1]); }
+      return { op: x.op, md: x.mod >= 0 ? x.mod : defaultMod(x.op, A.mode, B.mode), am: A.mode, bm: B.mode, a: A.v, b: B.v };
+    } catch (e) { throw new Error('Line ' + x.n + ': ' + e.message); }
+  });
+  let start = 0;
+  if (org !== null && org.trim()) {
+    try { start = evalExpr(org, { labels, equs, cur: 0, depth: 0 }); } catch (e) { throw new Error('ORG: ' + e.message); }
+    if (start < 0 || start >= code.length) throw new Error('ORG points outside the program');
+  }
+  return { name: name || 'Unnamed', author, code, start };
+}
+
+class Queue {
+  constructor(cap) { this.buf = new Int32Array(cap); this.cap = cap; this.head = 0; this.len = 0; }
+  push(v) { this.buf[(this.head + this.len) % this.cap] = v; this.len++; }
+  shift() { const v = this.buf[this.head]; this.head = (this.head + 1) % this.cap; this.len--; return v; }
+  at(k) { return this.buf[(this.head + k) % this.cap]; }
+}
+
+function ar(op, x, y, S) {
+  switch (op) {
+    case 2: return (y + x) % S;
+    case 3: return (y - x + S) % S;
+    case 4: return (y * x) % S;
+    case 5: return x === 0 ? -1 : Math.floor(y / x);
+    default: return x === 0 ? -1 : y % x;
+  }
+}
+
+class MARS {
+  constructor(size, maxProc, maxCycles) {
+    size = size || LIMITS.coreSize; maxProc = maxProc || LIMITS.maxProcesses;
+    this.S = size; this.maxProc = maxProc; this.maxCycles = maxCycles || LIMITS.maxCycles;
+    this.OP = new Uint8Array(size); this.MD = new Uint8Array(size).fill(mF);
+    this.AM = new Uint8Array(size).fill(1); this.BM = new Uint8Array(size).fill(1);
+    this.AV = new Int32Array(size); this.BV = new Int32Array(size);
+    this.own = new Uint8Array(size); this.wr = new Int32Array(size).fill(-100000);
+    this.q = [new Queue(maxProc + 2), new Queue(maxProc + 2)];
+    this.cycle = 0; this.over = false; this.winner = -1; this.order = [0, 1];
+    this.deaths = [0, 0]; this._rp = 0; this._pa = -1; this._pf = 0;
+  }
+  load(w, base, prog) {
+    const S = this.S;
+    prog.code.forEach((c, i) => {
+      const p = (base + i) % S;
+      this.OP[p] = c.op; this.MD[p] = c.md; this.AM[p] = c.am; this.BM[p] = c.bm; this.AV[p] = c.a; this.BV[p] = c.b;
+      this.own[p] = w + 1; this.wr[p] = 0;
+    });
+    this.q[w].push((base + prog.start) % S);
+  }
+  ev(pc, mode, val) {
+    const S = this.S;
+    this._pa = -1;
+    if (mode === 0) { this._rp = pc; return; }
+    const p = (pc + val) % S;
+    if (mode === 1) { this._rp = p; return; }
+    const useA = (mode === 2 || mode === 4 || mode === 6);
+    if (mode === 4 || mode === 5) {
+      if (useA) this.AV[p] = (this.AV[p] + S - 1) % S; else this.BV[p] = (this.BV[p] + S - 1) % S;
+      this.wr[p] = this.cycle;
+    }
+    const off = useA ? this.AV[p] : this.BV[p];
+    this._rp = (p + off) % S;
+    if (mode === 6 || mode === 7) { this._pa = p; this._pf = useA ? 0 : 1; }
+  }
+  step() {
+    if (this.over) return;
+    for (let k = 0; k < 2; k++) {
+      const w = this.order[k];
+      this.exec(w);
+      if (this.q[w].len === 0) { this.over = true; this.winner = 1 - w; return; }
+    }
+    this.cycle++;
+    if (this.cycle >= this.maxCycles) { this.over = true; this.winner = -1; }
+  }
+  exec(w) {
+    const S = this.S, OP = this.OP, MD = this.MD, AM = this.AM, BM = this.BM, AV = this.AV, BV = this.BV;
+    const own = this.own, wr = this.wr, q = this.q[w], cyc = this.cycle, tag = w + 1;
+    const pc = q.shift();
+    const op = OP[pc], md = MD[pc], am = AM[pc], bm = BM[pc], a = AV[pc], b = BV[pc];
+    this.ev(pc, am, a);
+    const ra = this._rp, paA = this._pa, pfA = this._pf;
+    const iaOp = OP[ra], iaMd = MD[ra], iaAm = AM[ra], iaBm = BM[ra], iaA = AV[ra], iaB = BV[ra];
+    this.ev(pc, bm, b);
+    const rb = this._rp, paB = this._pa, pfB = this._pf;
+    const ibOp = OP[rb], ibMd = MD[rb], ibAm = AM[rb], ibBm = BM[rb];
+    let ibA = AV[rb], ibB = BV[rb];
+    if (paA >= 0) { if (pfA === 0) AV[paA] = (AV[paA] + 1) % S; else BV[paA] = (BV[paA] + 1) % S; }
+    if (paB >= 0) { if (pfB === 0) AV[paB] = (AV[paB] + 1) % S; else BV[paB] = (BV[paB] + 1) % S; }
+    const wA = v => { AV[rb] = v; own[rb] = tag; wr[rb] = cyc; };
+    const wB = v => { BV[rb] = v; own[rb] = tag; wr[rb] = cyc; };
+    let next = (pc + 1) % S, died = false, pushed = false;
+    switch (op) {
+      case 0: died = true; break;
+      case 1:
+        switch (md) {
+          case mA: wA(iaA); break;
+          case mB: wB(iaB); break;
+          case mAB: wB(iaA); break;
+          case mBA: wA(iaB); break;
+          case mF: wA(iaA); wB(iaB); break;
+          case mX: wB(iaA); wA(iaB); break;
+          default:
+            OP[rb] = iaOp; MD[rb] = iaMd; AM[rb] = iaAm; BM[rb] = iaBm; AV[rb] = iaA; BV[rb] = iaB; own[rb] = tag; wr[rb] = cyc;
+        }
+        break;
+      case 2: case 3: case 4: case 5: case 6: {
+        const doit = (x, y, toA) => {
+          const r = ar(op, x, y, S);
+          if (r < 0) died = true; else if (toA) wA(r); else wB(r);
+        };
+        switch (md) {
+          case mA: doit(iaA, ibA, true); break;
+          case mB: doit(iaB, ibB, false); break;
+          case mAB: doit(iaA, ibB, false); break;
+          case mBA: doit(iaB, ibA, true); break;
+          case mX: doit(iaA, ibB, false); doit(iaB, ibA, true); break;
+          default: doit(iaA, ibA, true); doit(iaB, ibB, false);
+        }
+        break;
+      }
+      case 7: next = ra; break;
+      case 8: {
+        let z;
+        switch (md) { case mA: case mBA: z = ibA === 0; break; case mB: case mAB: z = ibB === 0; break; default: z = ibA === 0 && ibB === 0; }
+        if (z) next = ra;
+        break;
+      }
+      case 9: {
+        let nz;
+        switch (md) { case mA: case mBA: nz = ibA !== 0; break; case mB: case mAB: nz = ibB !== 0; break; default: nz = ibA !== 0 || ibB !== 0; }
+        if (nz) next = ra;
+        break;
+      }
+      case 10: {
+        const decA = () => { AV[rb] = (AV[rb] + S - 1) % S; ibA = (ibA + S - 1) % S; wr[rb] = cyc; };
+        const decB = () => { BV[rb] = (BV[rb] + S - 1) % S; ibB = (ibB + S - 1) % S; wr[rb] = cyc; };
+        let nz;
+        switch (md) {
+          case mA: case mBA: decA(); nz = ibA !== 0; break;
+          case mB: case mAB: decB(); nz = ibB !== 0; break;
+          default: decA(); decB(); nz = ibA !== 0 || ibB !== 0;
+        }
+        if (nz) next = ra;
+        break;
+      }
+      case 11:
+        q.push(next); pushed = true;
+        if (q.len < this.maxProc) q.push(ra);
+        break;
+      case 12: {
+        let lt;
+        switch (md) {
+          case mA: lt = iaA < ibA; break;
+          case mB: lt = iaB < ibB; break;
+          case mAB: lt = iaA < ibB; break;
+          case mBA: lt = iaB < ibA; break;
+          case mX: lt = iaA < ibB && iaB < ibA; break;
+          default: lt = iaA < ibA && iaB < ibB;
+        }
+        if (lt) next = (pc + 2) % S;
+        break;
+      }
+      case 13: case 14: {
+        let same;
+        switch (md) {
+          case mA: same = iaA === ibA; break;
+          case mB: same = iaB === ibB; break;
+          case mAB: same = iaA === ibB; break;
+          case mBA: same = iaB === ibA; break;
+          case mX: same = iaA === ibB && iaB === ibA; break;
+          case mF: same = iaA === ibA && iaB === ibB; break;
+          default: same = iaOp === ibOp && iaMd === ibMd && iaAm === ibAm && iaBm === ibBm && iaA === ibA && iaB === ibB;
+        }
+        if (op === 13 ? same : !same) next = (pc + 2) % S;
+        break;
+      }
+      default: break;
+    }
+    if (died) this.deaths[w]++;
+    else if (!pushed) q.push(next);
+  }
+}
+
+function placeWarriors(m, progs, rnd) {
+  const S = m.S, l0 = progs[0].code.length, l1 = progs[1].code.length, gap = LIMITS.minDistance;
+  const base0 = Math.floor(rnd() * S);
+  const room = S - l0 - l1 - 2 * gap;
+  const base1 = (base0 + l0 + gap + Math.floor(rnd() * Math.max(1, room))) % S;
+  m.load(0, base0, progs[0]); m.load(1, base1, progs[1]);
+}
+// ==ENGINE-END
+
+(function () {
+  const $ = id => document.getElementById(id);
+  const PRESETS = {
+    'Dwarf': `;name Dwarf
+;author A. K. Dewdney
+; Drops a DAT bomb on every fourth cell of the core.
+        ORG   start
+step    EQU   4
+start   ADD   #step, bomb
+        MOV   bomb, @bomb
+        JMP   start
+bomb    DAT   #0, #0
+`,
+    'Seeker': `;name Seeker
+;author Core War demo
+; Scans every seventh cell and bombs only cells that are in use.
+        ORG   scan
+gap     EQU   7
+scan    ADD   #gap, ptr
+        JMZ   scan, @ptr
+        MOV   bomb, @ptr
+        JMP   scan
+bomb    DAT   #0, #0
+ptr     DAT   #0, #0
+`,
+    'Imp': `;name Imp
+;author A. K. Dewdney
+; One instruction that copies itself forward forever.
+        MOV   0, 1
+`,
+    'Twin Dwarf': `;name Twin Dwarf
+;author Core War demo
+; SPL starts a second process, so two bombers run at different strides.
+        ORG   go
+go      SPL   other
+one     ADD   #4, bomb1
+        MOV   bomb1, @bomb1
+        JMP   one
+bomb1   DAT   #0, #0
+other   ADD   #13, bomb2
+        MOV   bomb2, @bomb2
+        JMP   other
+bomb2   DAT   #0, #0
+`
+  };
+  const NAMES = Object.keys(PRESETS);
+  const S = LIMITS.coreSize, COLS = 100, ROWS = Math.ceil(S / COLS), CELL = 8;
+  const cv = $('core'), ctx = cv.getContext('2d');
+  const sel = [$('sel0'), $('sel1')], ta = [$('ta0'), $('ta1')], msg = [$('msg0'), $('msg1')];
+  const SPEEDS = [1, 3, 8, 20, 50, 120, 250, 500, 1000];
+  const fmt = n => n.toLocaleString('en-US');
+
+  $('consts').innerHTML = ['CORESIZE', 'MAXCYCLES', 'MAXPROCESSES', 'MAXLENGTH', 'MINDISTANCE']
+    .map(k => k + ' <b>' + fmt(CONSTS[k.toLowerCase()]) + '</b>').join('');
+  $('maxc').textContent = fmt(LIMITS.maxCycles);
+
+  sel.forEach((s, w) => {
+    s.innerHTML = NAMES.map(n => '<option>' + n + '</option>').join('') + '<option>Custom</option>';
+    s.addEventListener('change', () => {
+      if (s.value !== 'Custom') ta[w].value = PRESETS[s.value];
+      msg[w].className = 'msg'; msg[w].textContent = 'Changed. Press New round to load it.';
+    });
+    ta[w].addEventListener('input', () => { s.value = 'Custom'; msg[w].className = 'msg'; msg[w].textContent = 'Changed. Press New round to load it.'; });
+  });
+  sel[0].value = 'Dwarf'; ta[0].value = PRESETS['Dwarf'];
+  sel[1].value = 'Seeker'; ta[1].value = PRESETS['Seeker'];
+
+  let mars = new MARS(), progs = null, running = true, roundNo = 0, scored = true, needDraw = true;
+  let spf = SPEEDS[2];
+  const score = [0, 0, 0];
+  const colorNames = ['Red', 'Blue'];
+
+  // colors come from the theme tokens, so redraw whenever the theme changes
+  let pal = null, inkC = '#000';
+  const hex = v => { const n = parseInt(v.trim().slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const mix = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
+  const rgb = c => 'rgb(' + c.join(',') + ')';
+  function buildPalette() {
+    const cs = getComputedStyle(document.documentElement);
+    const g = n => hex(cs.getPropertyValue(n));
+    const core = g('--core');
+    inkC = cs.getPropertyValue('--ink').trim();
+    pal = [[rgb(core)], [], []];
+    [g('--red'), g('--blue')].forEach((c, i) => {
+      const base = mix(core, c, 0.42);
+      for (let L = 0; L < 8; L++) pal[i + 1].push(rgb(mix(base, c, L / 7)));
+    });
+    needDraw = true;
+  }
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { pal = null; needDraw = true; }); } catch (e) { /* older browsers */ }
+  try { new MutationObserver(() => { pal = null; needDraw = true; }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); } catch (e) { /* ignore */ }
+
+  function draw() {
+    if (!pal) buildPalette();
+    const m = mars;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const held = [0, 0];
+    for (let i = 0; i < S; i++) {
+      const o = m.own[i];
+      let col;
+      if (o === 0) col = pal[0][0];
+      else {
+        held[o - 1]++;
+        const age = m.cycle - m.wr[i];
+        col = pal[o][age < 0 ? 7 : Math.max(0, 7 - ((age / 20) | 0))];
+      }
+      ctx.fillStyle = col;
+      ctx.fillRect((i % COLS) * CELL, ((i / COLS) | 0) * CELL, CELL - 1, CELL - 1);
+    }
+    ctx.fillStyle = inkC;
+    for (let w = 0; w < 2; w++) {
+      const q = m.q[w];
+      for (let k = 0; k < q.len; k++) {
+        const p = q.at(k);
+        ctx.fillRect((p % COLS) * CELL + 2, ((p / COLS) | 0) * CELL + 2, 3, 3);
+      }
+    }
+    $('cycle').textContent = fmt(m.cycle);
+    $('bar').style.width = (100 * m.cycle / m.maxCycles).toFixed(1) + '%';
+    for (let w = 0; w < 2; w++) {
+      const n = m.q[w].len;
+      $('m' + w).textContent = fmt(n) + ' process' + (n === 1 ? '' : 'es') + ' · ' + fmt(held[w]) + ' cells';
+    }
+  }
+
+  function compileBoth() {
+    const out = [null, null]; let ok = true;
+    for (let w = 0; w < 2; w++) {
+      try {
+        out[w] = compile(ta[w].value);
+        const n = out[w].code.length;
+        msg[w].className = 'msg ok';
+        msg[w].textContent = 'Compiled ' + n + ' instruction' + (n === 1 ? '' : 's') + ', entry at offset ' + out[w].start + '.';
+      } catch (e) {
+        let hint = '';
+        if (/Unknown name/.test(e.message)) hint = ' Define a name by writing it at the start of a line, for example "bomb DAT #0, #0".';
+        else if (/Too many operands/.test(e.message)) hint = ' A command takes at most two numbers, written A, B.';
+        else if (/Unexpected/.test(e.message)) hint = ' Check the command is spelled correctly and the two numbers are separated by a comma.';
+        else if (/no instructions/.test(e.message)) hint = ' Load a lesson from Learn Redcode below to start.';
+        msg[w].className = 'msg err'; msg[w].textContent = e.message + hint; ok = false;
+      }
+    }
+    return ok ? out : null;
+  }
+  function setNames() {
+    for (let w = 0; w < 2; w++) {
+      const p = progs[w];
+      $('n' + w).innerHTML = colorNames[w] + ' <span></span>';
+      $('n' + w).lastChild.textContent = '· ' + p.name + (p.author ? ' by ' + p.author : '');
+    }
+  }
+  function updateRunBtn() { $('btnRun').textContent = mars.over ? 'Next round' : (running ? 'Pause' : 'Run'); }
+  function showScore() { $('s0').textContent = score[0]; $('s1').textContent = score[1]; $('s2').textContent = score[2]; }
+
+  function newRound(pre) {
+    const p = compileBoth();
+    if (!p) return false;
+    progs = p; roundNo++;
+    mars = new MARS();
+    mars.order = roundNo % 2 ? [0, 1] : [1, 0];
+    placeWarriors(mars, progs, Math.random);
+    scored = false; running = true;
+    for (let i = 0; i < (pre || 0); i++) mars.step();
+    $('result').textContent = '';
+    setNames(); updateRunBtn(); needDraw = true;
+    return true;
+  }
+  function finish() {
+    if (scored) return;
+    scored = true;
+    const w = mars.winner;
+    score[w < 0 ? 2 : w]++; showScore();
+    $('result').textContent = w < 0
+      ? 'Draw. Both warriors were still running after ' + fmt(mars.maxCycles) + ' cycles.'
+      : colorNames[w] + ' (' + progs[w].name + ') wins at cycle ' + fmt(mars.cycle) + '. ' + colorNames[1 - w] + ' has no processes left.';
+    updateRunBtn();
+  }
+  function batch(n) {
+    const p = compileBoth();
+    if (!p) return;
+    progs = p; running = false; setNames();
+    const r = [0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const m = new MARS();
+      m.order = i % 2 ? [1, 0] : [0, 1];
+      placeWarriors(m, progs, Math.random);
+      while (!m.over) m.step();
+      r[m.winner < 0 ? 2 : m.winner]++;
+    }
+    for (let i = 0; i < 3; i++) score[i] += r[i];
+    showScore();
+    $('result').textContent = n + ' rounds played. Red won ' + r[0] + ', Blue won ' + r[1] + ', ' + r[2] + ' drawn.';
+    updateRunBtn();
+  }
+
+  $('btnNew').addEventListener('click', () => newRound(0));
+  $('btnStep').addEventListener('click', () => {
+    if (mars.over) return;
+    running = false; mars.step(); needDraw = true; updateRunBtn();
+    if (mars.over) finish();
+  });
+  $('btnRun').addEventListener('click', () => {
+    if (mars.over) { newRound(0); return; }
+    running = !running; updateRunBtn();
+  });
+  $('btnBatch').addEventListener('click', () => batch(20));
+  const speed = $('speed');
+  function setSpeed() { spf = SPEEDS[+speed.value]; $('speedOut').textContent = fmt(spf) + ' cycle' + (spf === 1 ? '' : 's') + ' per frame'; }
+  speed.addEventListener('input', setSpeed); setSpeed();
+
+  const readout = $('readout');
+  function cellAt(e) {
+    const r = cv.getBoundingClientRect();
+    const x = Math.floor((e.clientX - r.left) / r.width * COLS), y = Math.floor((e.clientY - r.top) / r.height * ROWS);
+    const i = y * COLS + x;
+    return (x < 0 || x >= COLS || y < 0 || y >= ROWS || i >= S) ? -1 : i;
+  }
+  cv.addEventListener('pointermove', e => {
+    const i = cellAt(e);
+    if (i < 0) return;
+    const m = mars, sg = v => (v > S / 2 ? v - S : v);
+    const who = m.own[i] ? ' · ' + colorNames[m.own[i] - 1] : '';
+    readout.textContent = String(i).padStart(4, '0') + '  ' + OPN[m.OP[i]] + '.' + MODN[m.MD[i]] + ' ' + MODES[m.AM[i]] + sg(m.AV[i]) + ', ' + MODES[m.BM[i]] + sg(m.BV[i]) + who;
+  });
+  cv.addEventListener('pointerleave', () => { readout.textContent = 'Point at a cell to read its instruction.'; });
+
+
+  // ----- beginner guide -----
+  const LESSONS = [
+    { title: 'Lesson 1: Your first warrior', tag: 'MOV · 1 line', info: 'The smallest warrior there is. MOV copies one cell onto another. The 0 means this cell and the 1 means the next cell, so the line copies itself forward every turn, forever.',
+      tryIt: 'Load it as Blue against Dwarf. The imp is hard to kill because it keeps moving, but it cannot kill anything either. What happens?',
+      src: `;name My Imp
+;author You
+; 0 is this cell, 1 is the next cell.
+; The line copies itself one cell ahead, then runs the copy.
+        MOV   0, 1
+` },
+    { title: 'Lesson 2: A bomber', tag: 'ADD · MOV · JMP · labels', info: 'A bomber throws DAT bombs around the core. Any process that runs a DAT dies. The ADD line moves the aim, MOV throws the bomb, and JMP repeats it.',
+      tryIt: 'Change #5 to #7 and compare the pattern in the core. Then try #1, which bombs every cell.',
+      src: `;name My Bomber
+;author You
+        ORG   start
+start   ADD   #5, bomb      ; move the aim 5 cells further
+        MOV   bomb, @bomb   ; copy the DAT to where bomb points
+        JMP   start         ; do it again
+bomb    DAT   #0, #0        ; the bomb, and also the aim
+` },
+    { title: 'Lesson 3: A scanner', tag: 'JMZ · @ pointers', info: 'A bomber wastes bombs on empty cells. A scanner looks first. JMZ jumps back to scan while the cell it points at is empty. When it finds something, it falls through and bombs it.',
+      tryIt: 'Give the scanner a different gap. Which number finds the enemy fastest?',
+      src: `;name My Scanner
+;author You
+        ORG   scan
+gap     EQU   7
+scan    ADD   #gap, ptr     ; look 7 cells further each time
+        JMZ   scan, @ptr    ; empty? go back and keep looking
+        MOV   bomb, @ptr    ; found something, bomb it
+        JMP   scan
+bomb    DAT   #0, #0
+ptr     DAT   #0, #0
+` },
+    { title: 'Lesson 4: Split in two', tag: 'SPL · more processes', info: 'SPL starts a second process. One keeps going on the next line while the other begins at the label you give it. A warrior with many processes is hard to finish off. Here two bombers run at different strides.',
+      tryIt: 'Add a third bomber of your own. Each bomber needs its own DAT line.',
+      src: `;name My Twin Bomber
+;author You
+        ORG   go
+go      SPL   other         ; start a second process at other
+one     ADD   #4, bomb1     ; process one bombs every 4th cell
+        MOV   bomb1, @bomb1
+        JMP   one
+bomb1   DAT   #0, #0
+other   ADD   #13, bomb2    ; process two bombs every 13th cell
+        MOV   bomb2, @bomb2
+        JMP   other
+bomb2   DAT   #0, #0
+` }
+  ];
+
+  const COMMANDS = [
+    ['DAT', 'Store & kill', 'DAT #0, #0', 'Holds a number. Any process that runs it dies, which makes it the standard bomb.', 'DAT #0, #0', 'Copy this onto an enemy line and that process dies.'],
+    ['MOV', 'Store & kill', 'MOV A, B', 'Copies A onto B.', 'MOV 0, 1', 'Copies this line onto the next one. This is the imp.'],
+    ['ADD', 'Math', 'ADD A, B', 'Adds A to B and stores the answer in B.', 'ADD #5, bomb', 'Adds 5 to the number in bomb.'],
+    ['SUB', 'Math', 'SUB A, B', 'Subtracts A from B and stores the answer in B.', 'SUB #1, count', 'Counts count down by one.'],
+    ['MUL', 'Math', 'MUL A, B', 'Multiplies B by A and stores the answer in B.', 'MUL #2, size', 'Doubles size.'],
+    ['DIV', 'Math', 'DIV A, B', 'Divides B by A, rounding down. Dividing by zero kills the process.', 'DIV #2, size', 'Halves size.'],
+    ['MOD', 'Math', 'MOD A, B', 'Stores the remainder of B divided by A in B. Dividing by zero kills the process.', 'MOD #10, n', 'Keeps only the last digit of n.'],
+    ['JMP', 'Jump & loop', 'JMP A', 'Jumps. The next line to run is A.', 'JMP -2', 'Goes back two lines. This is how you make a loop.'],
+    ['JMZ', 'Jump & loop', 'JMZ A, B', 'Jumps to A if the number in B is zero. Otherwise carries on.', 'JMZ scan, @ptr', 'Keeps scanning while the cell ptr points at is empty.'],
+    ['JMN', 'Jump & loop', 'JMN A, B', 'Jumps to A if the number in B is not zero.', 'JMN fight, @ptr', 'Attacks when the scan finds something.'],
+    ['DJN', 'Jump & loop', 'DJN A, B', 'Subtracts 1 from B, then jumps to A if B is still not zero. A built-in loop counter.', 'DJN loop, count', 'Repeats the loop until count reaches 0.'],
+    ['SPL', 'More processes', 'SPL A', 'Splits. A second process starts at A while the first carries on at the next line.', 'SPL other', 'One process continues here and another starts at other.'],
+    ['SEQ', 'Compare & skip', 'SEQ A, B', 'Skips the next line if A equals B. CMP is another name for it.', 'SEQ 5, 6', 'Skips a line when cells 5 and 6 hold the same instruction.'],
+    ['SNE', 'Compare & skip', 'SNE A, B', 'Skips the next line if A is not equal to B.', 'SNE 5, 6', 'Skips a line when cells 5 and 6 differ.'],
+    ['SLT', 'Compare & skip', 'SLT A, B', 'Skips the next line if A is less than B.', 'SLT #5, count', 'Skips a line while count is bigger than 5.'],
+    ['NOP', 'Idle', 'NOP', 'Does nothing for one turn.', 'NOP', 'Wastes a turn. Handy for padding.']
+  ];
+  const CHIPS = [
+    ['DAT', 'bomb    DAT   #0, #0', 'A bomb: any process that runs it dies'],
+    ['MOV', '        MOV   0, 1', 'Copy one cell onto another'],
+    ['ADD', '        ADD   #4, 3', 'Add A to B'],
+    ['JMP', '        JMP   -1', 'Jump to another line'],
+    ['JMZ', '        JMZ   -2, 1', 'Jump if the B number is zero'],
+    ['DJN', '        DJN   -1, 1', 'Count down, jump if not zero'],
+    ['SPL', '        SPL   2', 'Start a second process'],
+    ['SEQ', '        SEQ   1, 2', 'Skip a line if two cells match']
+  ];
+
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function withComments(host, src) {
+    src.replace(/\n$/, '').split('\n').forEach((line, i, arr) => {
+      const k = line.indexOf(';');
+      if (k < 0) host.appendChild(document.createTextNode(line));
+      else { host.appendChild(document.createTextNode(line.slice(0, k))); host.appendChild(el('span', 'c', line.slice(k))); }
+      if (i < arr.length - 1) host.appendChild(document.createTextNode('\n'));
+    });
+  }
+  withComments($('fullline'), 'start   ADD   #5, bomb      ; move the aim 5 cells further');
+
+  function loadSource(w, src) {
+    sel[w].value = 'Custom'; ta[w].value = src;
+    newRound(0);
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    cv.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+  }
+  LESSONS.forEach(L => {
+    const card = el('article', 'lesson');
+    const head = el('div', 'lh');
+    head.appendChild(el('h3', '', L.title));
+    head.appendChild(el('span', 'tag', L.tag));
+    head.appendChild(el('p', '', L.info));
+    card.appendChild(head);
+    const pre = el('pre'); withComments(pre, L.src); card.appendChild(pre);
+    const t = el('p', 'try'); t.appendChild(el('b', '', 'Try this: ')); t.appendChild(document.createTextNode(L.tryIt)); card.appendChild(t);
+    const row = el('div', 'lb');
+    ['Red', 'Blue'].forEach((nm, w) => {
+      const b = el('button', 'btn', 'Load into ' + nm); b.type = 'button';
+      b.addEventListener('click', () => loadSource(w, L.src));
+      row.appendChild(b);
+    });
+    card.appendChild(row);
+    $('lessons').appendChild(card);
+  });
+  COMMANDS.forEach(c => {
+    const card = el('article', 'cmd');
+    card.appendChild(el('span', 'cat', c[1]));
+    const nm = el('div', 'nm', c[0]);
+    const args = c[2].slice(c[0].length).trim();
+    if (args) { nm.appendChild(document.createTextNode(' ')); nm.appendChild(el('span', '', args)); }
+    card.appendChild(nm);
+    card.appendChild(el('p', '', c[3]));
+    card.appendChild(el('code', '', c[4]));
+    card.appendChild(el('small', '', c[5]));
+    $('cmds').appendChild(card);
+  });
+
+  function insertLine(w, line) {
+    const t = ta[w], v = t.value;
+    let pos = v.indexOf('\n', Math.min(t.selectionEnd, v.length)), out, caret;
+    if (pos < 0) { const pre = v && !v.endsWith('\n') ? '\n' : ''; out = v + pre + line + '\n'; caret = out.length - 1; }
+    else { out = v.slice(0, pos + 1) + line + '\n' + v.slice(pos + 1); caret = pos + 1 + line.length; }
+    t.value = out;
+    t.focus(); t.setSelectionRange(caret, caret);
+    t.dispatchEvent(new Event('input'));
+  }
+  [0, 1].forEach(w => {
+    const host = $('chips' + w);
+    host.appendChild(el('span', 'lb', 'Add a line:'));
+    CHIPS.forEach(c => {
+      const b = el('button', 'chip', c[0]); b.type = 'button'; b.title = c[2] + ': ' + c[1].trim();
+      b.addEventListener('click', () => insertLine(w, c[1]));
+      host.appendChild(b);
+    });
+  });
+
+  function tick() {
+    if (running && !mars.over) {
+      for (let i = 0; i < spf && !mars.over; i++) mars.step();
+      needDraw = true;
+      if (mars.over) { running = false; finish(); }
+    }
+    if (needDraw) { draw(); needDraw = false; }
+    requestAnimationFrame(tick);
+  }
+
+  newRound(300);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { running = false; updateRunBtn(); }
+  requestAnimationFrame(tick);
+})();
+</script>
+
+</body>
+</html>
